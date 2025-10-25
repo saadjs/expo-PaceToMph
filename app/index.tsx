@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -8,57 +8,53 @@ import {
   useColorScheme,
   useWindowDimensions,
   View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-type ConversionMode =
-  | "paceToMph"
-  | "mphToPace"
-  | "paceToKph"
-  | "kphToPace";
+type ConversionMode = 'paceToMph' | 'mphToPace' | 'paceToKph' | 'kphToPace';
 
 type ModeConfig = {
   label: string;
   placeholder: string;
   suffix: string;
-  keyboard: "decimal-pad" | "numbers-and-punctuation";
+  keyboard: 'decimal-pad' | 'numbers-and-punctuation';
   acceptsPace: boolean;
   outputsPace: boolean;
 };
 
 const KM_PER_MILE = 1.60934;
-const MODE_STORAGE_KEY = "lastConversionMode";
+const MODE_STORAGE_KEY = 'lastConversionMode';
 
 const MODE_CONFIG: Record<ConversionMode, ModeConfig> = {
   paceToMph: {
-    label: "Pace → MPH",
-    placeholder: "mm:ss",
-    suffix: "mph",
-    keyboard: "numbers-and-punctuation",
+    label: 'Pace → MPH',
+    placeholder: 'mm:ss',
+    suffix: 'mph',
+    keyboard: 'numbers-and-punctuation',
     acceptsPace: true,
     outputsPace: false,
   },
   mphToPace: {
-    label: "MPH → Pace",
-    placeholder: "mph",
-    suffix: "/mi",
-    keyboard: "decimal-pad",
+    label: 'MPH → Pace',
+    placeholder: 'mph',
+    suffix: '/mi',
+    keyboard: 'decimal-pad',
     acceptsPace: false,
     outputsPace: true,
   },
   paceToKph: {
-    label: "Pace → KM/H",
-    placeholder: "mm:ss",
-    suffix: "km/h",
-    keyboard: "numbers-and-punctuation",
+    label: 'Pace → KM/H',
+    placeholder: 'mm:ss',
+    suffix: 'km/h',
+    keyboard: 'numbers-and-punctuation',
     acceptsPace: true,
     outputsPace: false,
   },
   kphToPace: {
-    label: "KM/H → Pace",
-    placeholder: "km/h",
-    suffix: "/mi",
-    keyboard: "decimal-pad",
+    label: 'KM/H → Pace',
+    placeholder: 'km/h',
+    suffix: '/mi',
+    keyboard: 'decimal-pad',
     acceptsPace: false,
     outputsPace: true,
   },
@@ -69,8 +65,8 @@ const MODE_KEYS = Object.keys(MODE_CONFIG) as ConversionMode[];
 const formatNumber = (value: number) =>
   value
     .toFixed(2)
-    .replace(/\.00$/, "")
-    .replace(/(\.\d)0$/, "$1");
+    .replace(/\.00$/, '')
+    .replace(/(\.\d)0$/, '$1');
 
 const formatPace = (minutesPerMile: number) => {
   if (!Number.isFinite(minutesPerMile) || minutesPerMile <= 0) {
@@ -86,11 +82,11 @@ const formatPace = (minutesPerMile: number) => {
     seconds = 0;
   }
 
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 };
 
 const parseNumber = (value: string) => {
-  const normalized = value.trim().replace(/[^0-9.]/g, "");
+  const normalized = value.trim().replace(/[^0-9.]/g, '');
   if (!normalized) {
     return null;
   }
@@ -100,13 +96,13 @@ const parseNumber = (value: string) => {
 };
 
 const parsePace = (value: string) => {
-  const normalized = value.trim().replace(/[^0-9:.]/g, "");
+  const normalized = value.trim().replace(/[^0-9:.]/g, '');
 
   if (!normalized) {
     return null;
   }
 
-  const segments = normalized.split(":");
+  const segments = normalized.split(':');
 
   if (segments.length === 1) {
     const decimal = Number(segments[0]);
@@ -133,13 +129,13 @@ const parsePace = (value: string) => {
 };
 
 const sanitizeInput = (mode: ConversionMode, value: string) =>
-  mode === "paceToMph" || mode === "paceToKph"
-    ? value.replace(/[^0-9:.]/g, "")
-    : value.replace(/[^0-9.]/g, "");
+  mode === 'paceToMph' || mode === 'paceToKph'
+    ? value.replace(/[^0-9:.]/g, '')
+    : value.replace(/[^0-9.]/g, '');
 
 export default function Index() {
-  const [mode, setMode] = useState<ConversionMode>("paceToMph");
-  const [input, setInput] = useState("");
+  const [mode, setMode] = useState<ConversionMode>('paceToMph');
+  const [input, setInput] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const colorScheme = useColorScheme();
   const { fontScale: rawFontScale } = useWindowDimensions();
@@ -147,28 +143,28 @@ export default function Index() {
   const fontScale = rawFontScale || 1;
 
   const theme = useMemo(() => {
-    if (colorScheme === "dark") {
+    if (colorScheme === 'dark') {
       return {
-        background: "#050505",
-        card: "rgba(255,255,255,0.04)",
-        cardActive: "rgba(255,255,255,0.12)",
-        border: "rgba(255,255,255,0.12)",
-        borderActive: "rgba(255,255,255,0.7)",
-        text: "#f7f7f7",
-        placeholder: "rgba(255,255,255,0.2)",
-        result: "#ffffff",
+        background: '#050505',
+        card: 'rgba(255,255,255,0.04)',
+        cardActive: 'rgba(255,255,255,0.12)',
+        border: 'rgba(255,255,255,0.12)',
+        borderActive: 'rgba(255,255,255,0.7)',
+        text: '#f7f7f7',
+        placeholder: 'rgba(255,255,255,0.2)',
+        result: '#ffffff',
       } as const;
     }
 
     return {
-      background: "#f6f6f6",
-      card: "rgba(0,0,0,0.04)",
-      cardActive: "rgba(0,0,0,0.08)",
-      border: "rgba(0,0,0,0.1)",
-      borderActive: "rgba(0,0,0,0.4)",
-      text: "#111111",
-      placeholder: "rgba(0,0,0,0.35)",
-      result: "#111111",
+      background: '#f6f6f6',
+      card: 'rgba(0,0,0,0.04)',
+      cardActive: 'rgba(0,0,0,0.08)',
+      border: 'rgba(0,0,0,0.1)',
+      borderActive: 'rgba(0,0,0,0.4)',
+      text: '#111111',
+      placeholder: 'rgba(0,0,0,0.35)',
+      result: '#111111',
     } as const;
   }, [colorScheme]);
 
@@ -229,7 +225,7 @@ export default function Index() {
     const trimmed = input.trim();
 
     if (!trimmed) {
-      return "";
+      return '';
     }
 
     const config = MODE_CONFIG[mode];
@@ -238,10 +234,10 @@ export default function Index() {
       const paceMinutes = parsePace(trimmed);
 
       if (!paceMinutes || paceMinutes <= 0) {
-        return "";
+        return '';
       }
 
-      if (mode === "paceToMph") {
+      if (mode === 'paceToMph') {
         const mph = 60 / paceMinutes;
         return `${formatNumber(mph)}${config.suffix}`;
       }
@@ -254,17 +250,17 @@ export default function Index() {
     const speed = parseNumber(trimmed);
 
     if (!speed || speed <= 0) {
-      return "";
+      return '';
     }
 
-    if (mode === "mphToPace") {
+    if (mode === 'mphToPace') {
       const pace = formatPace(60 / speed);
-      return pace ? `${pace}${MODE_CONFIG.mphToPace.suffix}` : "";
+      return pace ? `${pace}${MODE_CONFIG.mphToPace.suffix}` : '';
     }
 
     const mph = speed / KM_PER_MILE;
     const pace = formatPace(60 / mph);
-    return pace ? `${pace}${MODE_CONFIG.kphToPace.suffix}` : "";
+    return pace ? `${pace}${MODE_CONFIG.kphToPace.suffix}` : '';
   }, [input, mode]);
 
   const { placeholder, keyboard } = MODE_CONFIG[mode];
@@ -291,8 +287,7 @@ export default function Index() {
                     backgroundColor: theme.cardActive,
                   },
                 ]}
-                onPress={() => setMode(key)}
-              >
+                onPress={() => setMode(key)}>
                 <Text
                   allowFontScaling
                   style={[
@@ -302,8 +297,7 @@ export default function Index() {
                       fontSize: scaledTypography.modeLabelSize,
                       letterSpacing: scaledTypography.modeLabelSpacing,
                     },
-                  ]}
-                >
+                  ]}>
                   {config.label}
                 </Text>
               </Pressable>
@@ -344,9 +338,8 @@ export default function Index() {
                 fontSize: scaledTypography.resultSize,
                 letterSpacing: scaledTypography.resultSpacing,
               },
-            ]}
-          >
-            {computedResult || "–"}
+            ]}>
+            {computedResult || '–'}
           </Text>
         </View>
       </View>
@@ -365,38 +358,38 @@ const styles = StyleSheet.create({
     gap: 32,
   },
   modeGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
   modeButton: {
-    flexBasis: "48%",
+    flexBasis: '48%',
     borderRadius: 16,
     borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 18,
   },
   modeLabel: {
     fontSize: 18,
-    fontWeight: "600",
+    fontWeight: '600',
   },
   ioBlock: {
     flex: 1,
-    justifyContent: "space-evenly",
-    alignItems: "center",
+    justifyContent: 'space-evenly',
+    alignItems: 'center',
   },
   input: {
-    width: "100%",
+    width: '100%',
     borderBottomWidth: 1,
     paddingBottom: 14,
     fontSize: 56,
-    fontWeight: "500",
-    fontVariant: ["tabular-nums"],
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
   resultText: {
     fontSize: 72,
-    fontWeight: "700",
-    textAlign: "center",
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });
