@@ -1,5 +1,7 @@
 # AI Coding Assistant Instructions
 
+Be concise in summaries and explanations, sacrifice grammar for consiseness whenever possible.
+
 ## Project Overview
 This is an Expo React Native app called "PaceToMph" - a pace and speed conversion utility that allows users to convert between:
 - Pace to MPH (minutes per mile to miles per hour)
