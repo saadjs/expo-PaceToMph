@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,7 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ConversionMode = 'paceToMph' | 'mphToPace' | 'paceToKph' | 'kphToPace';
 
@@ -133,12 +136,31 @@ const sanitizeInput = (mode: ConversionMode, value: string) =>
     ? value.replace(/[^0-9:.]/g, '')
     : value.replace(/[^0-9.]/g, '');
 
+const splitLabel = (label: string): [string, string] => {
+  const parts = label
+    .split('→')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 2) {
+    return [parts[0], parts[1]];
+  }
+
+  if (parts.length === 1) {
+    return [parts[0], parts[0]];
+  }
+
+  return [label, label];
+};
+
 export default function Index() {
   const [mode, setMode] = useState<ConversionMode>('paceToMph');
   const [input, setInput] = useState('');
   const [hydrated, setHydrated] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const colorScheme = useColorScheme();
   const { fontScale: rawFontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const fontScale = rawFontScale || 1;
 
@@ -214,6 +236,19 @@ export default function Index() {
     setInput((previous) => sanitizeInput(mode, previous));
   }, [mode]);
 
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSubscription = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
   const handleInputChange = useCallback(
     (value: string) => {
       setInput(sanitizeInput(mode, value));
@@ -264,85 +299,136 @@ export default function Index() {
   }, [input, mode]);
 
   const { placeholder, keyboard } = MODE_CONFIG[mode];
+  const bottomInset = Math.max(insets.bottom, 16);
+  const keyboardAccessoryOffset = keyboardVisible && Platform.OS === 'ios' ? 28 : 0;
+  const selectorBottomMargin = bottomInset + 12 + keyboardAccessoryOffset;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <View style={styles.container}>
-        <View style={styles.modeGrid}>
-          {MODE_KEYS.map((key) => {
-            const isActive = key === mode;
-            const config = MODE_CONFIG[key];
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoider}
+        behavior={Platform.select({ ios: 'padding', android: 'height' })}
+        keyboardVerticalOffset={bottomInset}>
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: theme.background,
+              paddingBottom: bottomInset,
+            },
+          ]}>
+          <View style={styles.topContent}>
+            <Text
+              allowFontScaling
+              style={[
+                styles.resultText,
+                {
+                  color: theme.result,
+                  fontSize: scaledTypography.resultSize,
+                  letterSpacing: scaledTypography.resultSpacing,
+                },
+              ]}>
+              {computedResult || '–'}
+            </Text>
 
-            return (
-              <Pressable
-                key={key}
-                style={[
-                  styles.modeButton,
-                  {
-                    borderColor: theme.border,
-                    backgroundColor: theme.card,
-                  },
-                  isActive && {
-                    borderColor: theme.borderActive,
-                    backgroundColor: theme.cardActive,
-                  },
-                ]}
-                onPress={() => setMode(key)}>
-                <Text
-                  allowFontScaling
-                  style={[
-                    styles.modeLabel,
-                    {
-                      color: theme.text,
-                      fontSize: scaledTypography.modeLabelSize,
-                      letterSpacing: scaledTypography.modeLabelSpacing,
-                    },
-                  ]}>
-                  {config.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+            <TextInput
+              allowFontScaling
+              style={[
+                styles.input,
+                {
+                  borderColor: theme.border,
+                  color: theme.text,
+                  fontSize: scaledTypography.inputSize,
+                },
+              ]}
+              value={input}
+              onChangeText={handleInputChange}
+              placeholder={placeholder}
+              placeholderTextColor={theme.placeholder}
+              keyboardType={keyboard}
+              textAlign="center"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              blurOnSubmit
+              maxLength={12}
+            />
+          </View>
 
-        <View style={styles.ioBlock}>
-          <TextInput
-            allowFontScaling
+          <View
             style={[
-              styles.input,
+              styles.selectorContainer,
               {
                 borderColor: theme.border,
-                color: theme.text,
-                fontSize: scaledTypography.inputSize,
-              },
-            ]}
-            value={input}
-            onChangeText={handleInputChange}
-            placeholder={placeholder}
-            placeholderTextColor={theme.placeholder}
-            keyboardType={keyboard}
-            textAlign="center"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            blurOnSubmit
-            maxLength={12}
-          />
-
-          <Text
-            allowFontScaling
-            style={[
-              styles.resultText,
-              {
-                color: theme.result,
-                fontSize: scaledTypography.resultSize,
-                letterSpacing: scaledTypography.resultSpacing,
+                backgroundColor: theme.card,
+                marginBottom: selectorBottomMargin,
               },
             ]}>
-            {computedResult || '–'}
-          </Text>
+            <View style={styles.modeGrid}>
+              {MODE_KEYS.map((key) => {
+                const isActive = key === mode;
+                const config = MODE_CONFIG[key];
+                const [labelTop, labelBottom] = splitLabel(config.label);
+
+                return (
+                  <Pressable
+                    key={key}
+                    style={[
+                      styles.modeButton,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.card,
+                      },
+                      isActive && {
+                        borderColor: theme.borderActive,
+                        backgroundColor: theme.cardActive,
+                      },
+                    ]}
+                    onPress={() => setMode(key)}>
+                    <View style={styles.modeLabelWrapper}>
+                      <Text
+                        allowFontScaling
+                        style={[
+                          styles.modeLabel,
+                          {
+                            color: theme.text,
+                            fontSize: scaledTypography.modeLabelSize,
+                            letterSpacing: scaledTypography.modeLabelSpacing,
+                          },
+                        ]}>
+                        {labelTop}
+                      </Text>
+                      <Text
+                        allowFontScaling
+                        style={[
+                          styles.modeLabelArrow,
+                          {
+                            color: theme.text,
+                            fontSize: scaledTypography.modeLabelSize * 0.9,
+                          },
+                        ]}>
+                        {'→'}
+                      </Text>
+                      <Text
+                        allowFontScaling
+                        style={[
+                          styles.modeLabel,
+                          {
+                            color: theme.text,
+                            fontSize: scaledTypography.modeLabelSize,
+                            letterSpacing: scaledTypography.modeLabelSpacing,
+                          },
+                        ]}>
+                        {labelBottom}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -351,33 +437,46 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  keyboardAvoider: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     paddingHorizontal: 24,
-    paddingVertical: 32,
+    paddingTop: 32,
+    justifyContent: 'space-between',
+  },
+  topContent: {
+    alignItems: 'center',
     gap: 32,
   },
   modeGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     gap: 12,
   },
   modeButton: {
-    flexBasis: '48%',
+    flex: 1,
+    minWidth: 0,
     borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 18,
+    paddingHorizontal: 12,
+  },
+  modeLabelWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modeLabel: {
     fontSize: 18,
     fontWeight: '600',
+    textAlign: 'center',
   },
-  ioBlock: {
-    flex: 1,
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
+  modeLabelArrow: {
+    marginVertical: 2,
+    fontWeight: '500',
   },
   input: {
     width: '100%',
@@ -391,5 +490,13 @@ const styles = StyleSheet.create({
     fontSize: 72,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  selectorContainer: {
+    borderWidth: 1,
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 16,
   },
 });

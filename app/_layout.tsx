@@ -22,7 +22,7 @@ export default function RootLayout() {
               fontSize: 20 * fontScale,
               fontWeight: '700',
             }}>
-            🏃 Run the Numbers
+            Run the Numbers 🏃
           </Text>
         ),
         headerStyle: {
