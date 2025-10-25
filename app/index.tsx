@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Keyboard,
@@ -8,75 +9,32 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useColorScheme,
-  useWindowDimensions,
   View,
+  useColorScheme,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type ConversionMode = 'paceToMph' | 'mphToPace' | 'paceToKph' | 'kphToPace';
-
-type ModeConfig = {
-  label: string;
-  placeholder: string;
-  suffix: string;
-  keyboard: 'decimal-pad' | 'numbers-and-punctuation';
-  acceptsPace: boolean;
-  outputsPace: boolean;
-};
+type ConversionDirection = 'paceToSpeed' | 'speedToPace';
+type SpeedUnit = 'mph' | 'kph';
 
 const KM_PER_MILE = 1.60934;
-const MODE_STORAGE_KEY = 'lastConversionMode';
+const DIRECTION_STORAGE_KEY = 'lastConversionDirection';
+const UNIT_STORAGE_KEY = 'lastSpeedUnit';
 
-const MODE_CONFIG: Record<ConversionMode, ModeConfig> = {
-  paceToMph: {
-    label: 'Pace → MPH',
-    placeholder: 'mm:ss',
-    suffix: 'mph',
-    keyboard: 'numbers-and-punctuation',
-    acceptsPace: true,
-    outputsPace: false,
-  },
-  mphToPace: {
-    label: 'MPH → Pace',
-    placeholder: 'mph',
-    suffix: '/mi',
-    keyboard: 'decimal-pad',
-    acceptsPace: false,
-    outputsPace: true,
-  },
-  paceToKph: {
-    label: 'Pace → KM/H',
-    placeholder: 'mm:ss',
-    suffix: 'km/h',
-    keyboard: 'numbers-and-punctuation',
-    acceptsPace: true,
-    outputsPace: false,
-  },
-  kphToPace: {
-    label: 'KM/H → Pace',
-    placeholder: 'km/h',
-    suffix: '/mi',
-    keyboard: 'decimal-pad',
-    acceptsPace: false,
-    outputsPace: true,
-  },
-};
+const DIRECTION_TABS: Array<{ key: ConversionDirection; label: string }> = [
+  { key: 'paceToSpeed', label: 'Pace → Speed' },
+  { key: 'speedToPace', label: 'Speed → Pace' },
+];
 
-const MODE_KEYS = Object.keys(MODE_CONFIG) as ConversionMode[];
+const formatSpeed = (value: number) => value.toFixed(2);
 
-const formatNumber = (value: number) =>
-  value
-    .toFixed(2)
-    .replace(/\.00$/, '')
-    .replace(/(\.\d)0$/, '$1');
-
-const formatPace = (minutesPerMile: number) => {
-  if (!Number.isFinite(minutesPerMile) || minutesPerMile <= 0) {
+const formatPace = (minutesPerUnit: number) => {
+  if (!Number.isFinite(minutesPerUnit) || minutesPerUnit <= 0) {
     return null;
   }
 
-  const totalSeconds = Math.round(minutesPerMile * 60);
+  const totalSeconds = Math.round(minutesPerUnit * 60);
   let minutes = Math.floor(totalSeconds / 60);
   let seconds = totalSeconds - minutes * 60;
 
@@ -131,84 +89,97 @@ const parsePace = (value: string) => {
   return null;
 };
 
-const sanitizeInput = (mode: ConversionMode, value: string) =>
-  mode === 'paceToMph' || mode === 'paceToKph'
-    ? value.replace(/[^0-9:.]/g, '')
-    : value.replace(/[^0-9.]/g, '');
+const sanitizeInput = (direction: ConversionDirection, value: string) =>
+  direction === 'paceToSpeed' ? value.replace(/[^0-9:.]/g, '') : value.replace(/[^0-9.]/g, '');
 
-const splitLabel = (label: string): [string, string] => {
-  const parts = label
-    .split('→')
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  if (parts.length >= 2) {
-    return [parts[0], parts[1]];
+const convertPaceBetweenUnits = (paceMinutes: number, from: SpeedUnit, to: SpeedUnit) => {
+  if (from === to) {
+    return paceMinutes;
   }
 
-  if (parts.length === 1) {
-    return [parts[0], parts[0]];
+  return from === 'mph' && to === 'kph' ? paceMinutes / KM_PER_MILE : paceMinutes * KM_PER_MILE;
+};
+
+const convertSpeedBetweenUnits = (speed: number, from: SpeedUnit, to: SpeedUnit) => {
+  if (from === to) {
+    return speed;
   }
 
-  return [label, label];
+  return from === 'mph' && to === 'kph' ? speed * KM_PER_MILE : speed / KM_PER_MILE;
 };
 
 export default function Index() {
-  const [mode, setMode] = useState<ConversionMode>('paceToMph');
+  const [direction, setDirection] = useState<ConversionDirection>('paceToSpeed');
+  const [unit, setUnit] = useState<SpeedUnit>('mph');
   const [input, setInput] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const colorScheme = useColorScheme();
-  const { fontScale: rawFontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-
-  const fontScale = rawFontScale || 1;
 
   const theme = useMemo(() => {
     if (colorScheme === 'dark') {
       return {
-        background: '#050505',
-        card: 'rgba(255,255,255,0.04)',
-        cardActive: 'rgba(255,255,255,0.12)',
-        border: 'rgba(255,255,255,0.12)',
-        borderActive: 'rgba(255,255,255,0.7)',
-        text: '#f7f7f7',
-        placeholder: 'rgba(255,255,255,0.2)',
-        result: '#ffffff',
+        background: '#06090F',
+        heading: '#F5F7FB',
+        muted: '#A6B0C4',
+        segmentBackground: 'rgba(255,255,255,0.07)',
+        segmentBorder: 'rgba(255,255,255,0.08)',
+        tabInactiveText: '#B6C1D8',
+        inputValue: '#F5F7FB',
+        inputSuffix: '#9AA5BB',
+        inputPlaceholder: 'rgba(245,247,251,0.3)',
+        underline: '#25DCA0',
+        resultText: '#8FA2C2',
+        resultValue: '#F5F7FB',
+        unitBorder: 'rgba(255,255,255,0.2)',
+        unitText: '#C0CBDB',
+        unitActiveBorder: '#41F2BA',
+        unitActiveText: '#3AF0B1',
+        gradient: ['#41F2BA', '#13CF94'],
+        shadowColor: 'rgba(0,0,0,0.35)',
       } as const;
     }
 
     return {
-      background: '#f6f6f6',
-      card: 'rgba(0,0,0,0.04)',
-      cardActive: 'rgba(0,0,0,0.08)',
-      border: 'rgba(0,0,0,0.1)',
-      borderActive: 'rgba(0,0,0,0.4)',
-      text: '#111111',
-      placeholder: 'rgba(0,0,0,0.35)',
-      result: '#111111',
+      background: '#F3F6FB',
+      heading: '#1B233C',
+      muted: '#7C879E',
+      segmentBackground: '#E4E9F3',
+      segmentBorder: 'rgba(16,21,40,0.05)',
+      tabInactiveText: '#7D879E',
+      inputValue: '#111827',
+      inputSuffix: '#97A0B4',
+      inputPlaceholder: '#C4CAD7',
+      underline: '#28DDA0',
+      resultText: '#8A94A8',
+      resultValue: '#1B233C',
+      unitBorder: '#D4DAE6',
+      unitText: '#828CA4',
+      unitActiveBorder: '#33E0A5',
+      unitActiveText: '#18B977',
+      gradient: ['#60F4C3', '#2ADFA0'],
+      shadowColor: 'rgba(14,25,40,0.08)',
     } as const;
   }, [colorScheme]);
-
-  const scaledTypography = useMemo(
-    () => ({
-      modeLabelSize: 18 * fontScale,
-      modeLabelSpacing: 0.6 * fontScale,
-      inputSize: 56 * fontScale,
-      resultSize: 72 * fontScale,
-      resultSpacing: -0.5 * fontScale,
-    }),
-    [fontScale],
-  );
 
   useEffect(() => {
     let mounted = true;
 
-    const loadMode = async () => {
+    const loadPreferences = async () => {
       try {
-        const stored = await AsyncStorage.getItem(MODE_STORAGE_KEY);
-        if (mounted && stored && MODE_KEYS.includes(stored as ConversionMode)) {
-          setMode(stored as ConversionMode);
+        const [storedDirection, storedUnit] = await Promise.all([
+          AsyncStorage.getItem(DIRECTION_STORAGE_KEY),
+          AsyncStorage.getItem(UNIT_STORAGE_KEY),
+        ]);
+
+        if (mounted) {
+          if (storedDirection && (['paceToSpeed', 'speedToPace'] as const).includes(storedDirection as ConversionDirection)) {
+            setDirection(storedDirection as ConversionDirection);
+          }
+          if (storedUnit && (['mph', 'kph'] as const).includes(storedUnit as SpeedUnit)) {
+            setUnit(storedUnit as SpeedUnit);
+          }
         }
       } finally {
         if (mounted) {
@@ -217,7 +188,7 @@ export default function Index() {
       }
     };
 
-    loadMode();
+    loadPreferences();
 
     return () => {
       mounted = false;
@@ -229,12 +200,16 @@ export default function Index() {
       return;
     }
 
-    AsyncStorage.setItem(MODE_STORAGE_KEY, mode).catch(() => {});
-  }, [mode, hydrated]);
+    AsyncStorage.setItem(DIRECTION_STORAGE_KEY, direction).catch(() => {});
+  }, [direction, hydrated]);
 
   useEffect(() => {
-    setInput((previous) => sanitizeInput(mode, previous));
-  }, [mode]);
+    if (!hydrated) {
+      return;
+    }
+
+    AsyncStorage.setItem(UNIT_STORAGE_KEY, unit).catch(() => {});
+  }, [unit, hydrated]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -249,12 +224,86 @@ export default function Index() {
     };
   }, []);
 
+  const handleDirectionChange = useCallback(
+    (next: ConversionDirection) => {
+      if (next === direction) {
+        return;
+      }
+
+      Keyboard.dismiss();
+      setDirection(next);
+      setInput('');
+    },
+    [direction],
+  );
+
+  const handleUnitChange = useCallback(
+    (next: SpeedUnit) => {
+      if (next === unit) {
+        return;
+      }
+
+      setUnit(next);
+      setInput((previous) => {
+        const trimmed = previous.trim();
+
+        if (!trimmed) {
+          return '';
+        }
+
+        if (direction === 'paceToSpeed') {
+          const paceMinutes = parsePace(trimmed);
+          if (!paceMinutes || paceMinutes <= 0) {
+            return '';
+          }
+
+          const converted = convertPaceBetweenUnits(paceMinutes, unit, next);
+          const formatted = formatPace(converted);
+          return formatted ? formatted : '';
+        }
+
+        const speedValue = parseNumber(trimmed);
+        if (!speedValue || speedValue <= 0) {
+          return '';
+        }
+
+        const converted = convertSpeedBetweenUnits(speedValue, unit, next);
+        return formatSpeed(converted);
+      });
+    },
+    [direction, unit],
+  );
+
   const handleInputChange = useCallback(
     (value: string) => {
-      setInput(sanitizeInput(mode, value));
+      setInput(sanitizeInput(direction, value));
     },
-    [mode],
+    [direction],
   );
+
+  const placeholder = useMemo(() => {
+    if (direction === 'paceToSpeed') {
+      return 'mm:ss';
+    }
+
+    return unit === 'mph' ? '10.00' : '16.00';
+  }, [direction, unit]);
+
+  const inputSuffix = useMemo(() => {
+    if (direction === 'paceToSpeed') {
+      return unit === 'mph' ? '/mi' : '/km';
+    }
+
+    return unit === 'mph' ? 'MPH' : 'KM/H';
+  }, [direction, unit]);
+
+  const resultSuffix = useMemo(() => {
+    if (direction === 'paceToSpeed') {
+      return unit === 'mph' ? 'MPH' : 'KM/H';
+    }
+
+    return unit === 'mph' ? '/mi' : '/km';
+  }, [direction, unit]);
 
   const computedResult = useMemo(() => {
     const trimmed = input.trim();
@@ -263,171 +312,171 @@ export default function Index() {
       return '';
     }
 
-    const config = MODE_CONFIG[mode];
-
-    if (config.acceptsPace) {
+    if (direction === 'paceToSpeed') {
       const paceMinutes = parsePace(trimmed);
-
       if (!paceMinutes || paceMinutes <= 0) {
         return '';
       }
 
-      if (mode === 'paceToMph') {
-        const mph = 60 / paceMinutes;
-        return `${formatNumber(mph)}${config.suffix}`;
-      }
-
-      const mph = 60 / paceMinutes;
-      const kph = mph * KM_PER_MILE;
-      return `${formatNumber(kph)}${config.suffix}`;
+      const speed = 60 / paceMinutes;
+      return formatSpeed(speed);
     }
 
-    const speed = parseNumber(trimmed);
-
-    if (!speed || speed <= 0) {
+    const speedValue = parseNumber(trimmed);
+    if (!speedValue || speedValue <= 0) {
       return '';
     }
 
-    if (mode === 'mphToPace') {
-      const pace = formatPace(60 / speed);
-      return pace ? `${pace}${MODE_CONFIG.mphToPace.suffix}` : '';
-    }
+    const paceMinutes = 60 / speedValue;
+    const formatted = formatPace(paceMinutes);
+    return formatted ?? '';
+  }, [direction, input]);
 
-    const mph = speed / KM_PER_MILE;
-    const pace = formatPace(60 / mph);
-    return pace ? `${pace}${MODE_CONFIG.kphToPace.suffix}` : '';
-  }, [input, mode]);
+  const bottomSpacing = useMemo(() => {
+    const base = Math.max(insets.bottom, 24);
+    return keyboardVisible ? base : base + 12;
+  }, [insets.bottom, keyboardVisible]);
 
-  const { placeholder, keyboard } = MODE_CONFIG[mode];
-  const bottomInset = Math.max(insets.bottom, 16);
-  const keyboardAccessoryOffset = keyboardVisible && Platform.OS === 'ios' ? 28 : 0;
-  const selectorBottomMargin = bottomInset + 12 + keyboardAccessoryOffset;
+  const keyboardOffset = insets.bottom + 32;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <KeyboardAvoidingView
         style={styles.keyboardAvoider}
         behavior={Platform.select({ ios: 'padding', android: 'height' })}
-        keyboardVerticalOffset={bottomInset}>
-        <View
-          style={[
-            styles.container,
-            {
-              backgroundColor: theme.background,
-              paddingBottom: bottomInset,
-            },
-          ]}>
-          <View style={styles.topContent}>
-            <Text
-              allowFontScaling
+        keyboardVerticalOffset={keyboardOffset}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View style={[styles.container, { paddingBottom: bottomSpacing }]}>
+            <View
               style={[
-                styles.resultText,
+                styles.segmentWrapper,
                 {
-                  color: theme.result,
-                  fontSize: scaledTypography.resultSize,
-                  letterSpacing: scaledTypography.resultSpacing,
+                  backgroundColor: theme.segmentBackground,
+                  borderColor: theme.segmentBorder,
+                  shadowColor: theme.shadowColor,
                 },
               ]}>
-              {computedResult || '–'}
-            </Text>
-
-            <TextInput
-              allowFontScaling
-              style={[
-                styles.input,
-                {
-                  borderColor: theme.border,
-                  color: theme.text,
-                  fontSize: scaledTypography.inputSize,
-                },
-              ]}
-              value={input}
-              onChangeText={handleInputChange}
-              placeholder={placeholder}
-              placeholderTextColor={theme.placeholder}
-              keyboardType={keyboard}
-              textAlign="center"
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="done"
-              blurOnSubmit
-              maxLength={12}
-            />
-          </View>
-
-          <View
-            style={[
-              styles.selectorContainer,
-              {
-                borderColor: theme.border,
-                backgroundColor: theme.card,
-                marginBottom: selectorBottomMargin,
-              },
-            ]}>
-            <View style={styles.modeGrid}>
-              {MODE_KEYS.map((key) => {
-                const isActive = key === mode;
-                const config = MODE_CONFIG[key];
-                const [labelTop, labelBottom] = splitLabel(config.label);
-
+              {DIRECTION_TABS.map(({ key, label }) => {
+                const isActive = direction === key;
                 return (
                   <Pressable
                     key={key}
+                    onPress={() => handleDirectionChange(key)}
+                    style={[styles.segmentButton, isActive && styles.segmentButtonActive]}>
+                    {isActive ? (
+                      <LinearGradient
+                        colors={theme.gradient}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={styles.segmentGradient}
+                      />
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.segmentLabel,
+                        {
+                          color: isActive ? '#0D3A2E' : theme.tabInactiveText,
+                        },
+                      ]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.mainContent}>
+              <View style={styles.inputBlock}>
+                <View style={styles.inputRow}>
+                  <TextInput
                     style={[
-                      styles.modeButton,
+                      styles.inputField,
                       {
-                        borderColor: theme.border,
-                        backgroundColor: theme.card,
-                      },
-                      isActive && {
-                        borderColor: theme.borderActive,
-                        backgroundColor: theme.cardActive,
+                        color: theme.inputValue,
                       },
                     ]}
-                    onPress={() => setMode(key)}>
-                    <View style={styles.modeLabelWrapper}>
-                      <Text
-                        allowFontScaling
-                        style={[
-                          styles.modeLabel,
-                          {
-                            color: theme.text,
-                            fontSize: scaledTypography.modeLabelSize,
-                            letterSpacing: scaledTypography.modeLabelSpacing,
-                          },
-                        ]}>
-                        {labelTop}
-                      </Text>
-                      <Text
-                        allowFontScaling
-                        style={[
-                          styles.modeLabelArrow,
-                          {
-                            color: theme.text,
-                            fontSize: scaledTypography.modeLabelSize * 0.9,
-                          },
-                        ]}>
-                        {'→'}
-                      </Text>
-                      <Text
-                        allowFontScaling
-                        style={[
-                          styles.modeLabel,
-                          {
-                            color: theme.text,
-                            fontSize: scaledTypography.modeLabelSize,
-                            letterSpacing: scaledTypography.modeLabelSpacing,
-                          },
-                        ]}>
-                        {labelBottom}
-                      </Text>
-                    </View>
+                    value={input}
+                    onChangeText={handleInputChange}
+                    placeholder={placeholder}
+                    placeholderTextColor={theme.inputPlaceholder}
+                    keyboardType={direction === 'paceToSpeed' ? 'numbers-and-punctuation' : 'decimal-pad'}
+                    textAlign="center"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="done"
+                    keyboardAppearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                    maxLength={12}
+                  />
+                  <Text
+                    style={[
+                      styles.inputSuffix,
+                      {
+                        color: theme.inputSuffix,
+                      },
+                    ]}>
+                    {inputSuffix}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.inputUnderline,
+                    {
+                      backgroundColor: theme.underline,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.resultBlock}>
+                <Text
+                  style={[
+                    styles.resultValue,
+                    {
+                      color: computedResult ? theme.resultValue : theme.resultText,
+                    },
+                  ]}>
+                  {computedResult || '–'}
+                </Text>
+                <Text
+                  style={[
+                    styles.resultSuffix,
+                    {
+                      color: theme.resultText,
+                    },
+                  ]}>
+                  {resultSuffix}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.unitRow}>
+              {(['mph', 'kph'] as const).map((value) => {
+                const isActive = unit === value;
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => handleUnitChange(value)}
+                    style={[
+                      styles.unitButton,
+                      {
+                        borderColor: isActive ? theme.unitActiveBorder : theme.unitBorder,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.unitLabel,
+                        {
+                          color: isActive ? theme.unitActiveText : theme.unitText,
+                        },
+                      ]}>
+                      {value.toUpperCase()}
+                    </Text>
                   </Pressable>
                 );
               })}
             </View>
           </View>
-        </View>
+        </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -442,61 +491,103 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    paddingHorizontal: 24,
+    paddingHorizontal: 28,
     paddingTop: 32,
     justifyContent: 'space-between',
-  },
-  topContent: {
-    alignItems: 'center',
     gap: 32,
   },
-  modeGrid: {
+  segmentWrapper: {
     flexDirection: 'row',
-    flexWrap: 'nowrap',
+    borderRadius: 28,
+    borderWidth: 1,
+    padding: 6,
+    gap: 6,
+    marginBottom: 16,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 1,
+    shadowRadius: 24,
+  },
+  segmentButton: {
+    flex: 1,
+    borderRadius: 22,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  segmentButtonActive: {
+    elevation: 2,
+  },
+  segmentGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  segmentLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
+  mainContent: {
+    alignItems: 'center',
+    gap: 40,
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  inputBlock: {
+    width: '100%',
+    alignItems: 'center',
     gap: 12,
   },
-  modeButton: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 12,
+    gap: 8,
   },
-  modeLabelWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  inputField: {
+    fontSize: 64,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    padding: 0,
+    minWidth: 140,
   },
-  modeLabel: {
-    fontSize: 18,
+  inputSuffix: {
+    fontSize: 32,
     fontWeight: '600',
-    textAlign: 'center',
   },
-  modeLabelArrow: {
-    marginVertical: 2,
-    fontWeight: '500',
+  inputUnderline: {
+    width: '70%',
+    height: 2,
+    borderRadius: 999,
   },
-  input: {
-    width: '100%',
-    borderBottomWidth: 1,
-    paddingBottom: 14,
-    fontSize: 56,
-    fontWeight: '500',
+  resultBlock: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  resultValue: {
+    fontSize: 54,
+    fontWeight: '700',
+    letterSpacing: -0.5,
     fontVariant: ['tabular-nums'],
   },
-  resultText: {
-    fontSize: 72,
-    fontWeight: '700',
-    textAlign: 'center',
+  resultSuffix: {
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: 2,
   },
-  selectorContainer: {
-    borderWidth: 1,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
+  unitRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     gap: 16,
+  },
+  unitButton: {
+    paddingHorizontal: 36,
+    paddingVertical: 16,
+    borderRadius: 999,
+    borderWidth: 2,
+  },
+  unitLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 1.5,
   },
 });
