@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -22,7 +21,7 @@ const KM_PER_MILE = 1.60934;
 const DIRECTION_STORAGE_KEY = 'lastConversionDirection';
 const UNIT_STORAGE_KEY = 'lastSpeedUnit';
 
-const DIRECTION_TABS: Array<{ key: ConversionDirection; label: string }> = [
+const DIRECTION_TABS: { key: ConversionDirection; label: string }[] = [
   { key: 'paceToSpeed', label: 'Pace → Speed' },
   { key: 'speedToPace', label: 'Speed → Pace' },
 ];
@@ -174,7 +173,12 @@ export default function Index() {
         ]);
 
         if (mounted) {
-          if (storedDirection && (['paceToSpeed', 'speedToPace'] as const).includes(storedDirection as ConversionDirection)) {
+          if (
+            storedDirection &&
+            (['paceToSpeed', 'speedToPace'] as const).includes(
+              storedDirection as ConversionDirection,
+            )
+          ) {
             setDirection(storedDirection as ConversionDirection);
           }
           if (storedUnit && (['mph', 'kph'] as const).includes(storedUnit as SpeedUnit)) {
@@ -337,15 +341,10 @@ export default function Index() {
     return keyboardVisible ? base : base + 12;
   }, [insets.bottom, keyboardVisible]);
 
-  const keyboardOffset = insets.bottom + 32;
-
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoider}
-        behavior={Platform.select({ ios: 'padding', android: 'height' })}
-        keyboardVerticalOffset={keyboardOffset}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <View style={styles.keyboardAvoider}>
           <View style={[styles.container, { paddingBottom: bottomSpacing }]}>
             <View
               style={[
@@ -399,7 +398,9 @@ export default function Index() {
                     onChangeText={handleInputChange}
                     placeholder={placeholder}
                     placeholderTextColor={theme.inputPlaceholder}
-                    keyboardType={direction === 'paceToSpeed' ? 'numbers-and-punctuation' : 'decimal-pad'}
+                    keyboardType={
+                      direction === 'paceToSpeed' ? 'numbers-and-punctuation' : 'decimal-pad'
+                    }
                     textAlign="center"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -476,8 +477,8 @@ export default function Index() {
               })}
             </View>
           </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+        </View>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }
