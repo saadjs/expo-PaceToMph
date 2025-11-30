@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -112,7 +111,6 @@ export default function Index() {
   const [unit, setUnit] = useState<SpeedUnit>('mph');
   const [input, setInput] = useState('');
   const [hydrated, setHydrated] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
 
@@ -215,19 +213,6 @@ export default function Index() {
     AsyncStorage.setItem(UNIT_STORAGE_KEY, unit).catch(() => {});
   }, [unit, hydrated]);
 
-  useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSubscription = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
-    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
-
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, []);
-
   const handleDirectionChange = useCallback(
     (next: ConversionDirection) => {
       if (next === direction) {
@@ -309,6 +294,17 @@ export default function Index() {
     return unit === 'mph' ? '/mi' : '/km';
   }, [direction, unit]);
 
+  const directionLabel = useMemo(() => {
+    return direction === 'paceToSpeed' ? 'Pace → Speed' : 'Speed → Pace';
+  }, [direction]);
+
+  const helperText = useMemo(() => {
+    if (direction === 'paceToSpeed') {
+      return `Enter pace ${unit === 'mph' ? 'per mile' : 'per km'} to get speed`;
+    }
+    return `Enter speed in ${unit.toUpperCase()} to get pace`;
+  }, [direction, unit]);
+
   const computedResult = useMemo(() => {
     const trimmed = input.trim();
 
@@ -337,144 +333,172 @@ export default function Index() {
   }, [direction, input]);
 
   const bottomSpacing = useMemo(() => {
-    const base = Math.max(insets.bottom, 24);
-    return keyboardVisible ? base : base + 12;
-  }, [insets.bottom, keyboardVisible]);
+    return Math.max(insets.bottom, 24) + 12;
+  }, [insets.bottom]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={styles.keyboardAvoider}>
           <View style={[styles.container, { paddingBottom: bottomSpacing }]}>
-            <View
-              style={[
-                styles.segmentWrapper,
-                {
-                  backgroundColor: theme.segmentBackground,
-                  borderColor: theme.segmentBorder,
-                  shadowColor: theme.shadowColor,
-                },
-              ]}>
-              {DIRECTION_TABS.map(({ key, label }) => {
-                const isActive = direction === key;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => handleDirectionChange(key)}
-                    style={[styles.segmentButton, isActive && styles.segmentButtonActive]}>
-                    {isActive ? (
-                      <LinearGradient
-                        colors={theme.gradient}
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                        style={styles.segmentGradient}
-                      />
-                    ) : null}
-                    <Text
-                      style={[
-                        styles.segmentLabel,
-                        {
-                          color: isActive ? '#0D3A2E' : theme.tabInactiveText,
-                        },
-                      ]}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.mainContent}>
-              <View style={styles.inputBlock}>
-                <View style={styles.inputRow}>
-                  <TextInput
-                    style={[
-                      styles.inputField,
-                      {
-                        color: theme.inputValue,
-                      },
-                    ]}
-                    value={input}
-                    onChangeText={handleInputChange}
-                    placeholder={placeholder}
-                    placeholderTextColor={theme.inputPlaceholder}
-                    keyboardType={
-                      direction === 'paceToSpeed' ? 'numbers-and-punctuation' : 'decimal-pad'
-                    }
-                    textAlign="center"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    returnKeyType="done"
-                    keyboardAppearance={colorScheme === 'dark' ? 'dark' : 'light'}
-                    maxLength={12}
-                  />
-                  <Text
-                    style={[
-                      styles.inputSuffix,
-                      {
-                        color: theme.inputSuffix,
-                      },
-                    ]}>
-                    {inputSuffix}
+            <View style={styles.topContent}>
+              <View style={styles.headerRow}>
+                <View style={[styles.badge, { borderColor: theme.segmentBorder }]}>
+                  <Text style={[styles.badgeText, { color: theme.tabInactiveText }]}>
+                    {directionLabel}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.inputUnderline,
-                    {
-                      backgroundColor: theme.underline,
-                    },
-                  ]}
-                />
+                <Text style={[styles.helperText, { color: theme.muted }]}>{helperText}</Text>
               </View>
 
-              <View style={styles.resultBlock}>
-                <Text
-                  style={[
-                    styles.resultValue,
-                    {
-                      color: computedResult ? theme.resultValue : theme.resultText,
-                    },
-                  ]}>
-                  {computedResult || '–'}
-                </Text>
-                <Text
-                  style={[
-                    styles.resultSuffix,
-                    {
-                      color: theme.resultText,
-                    },
-                  ]}>
-                  {resultSuffix}
-                </Text>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.segmentBackground,
+                    borderColor: theme.segmentBorder,
+                    shadowColor: theme.shadowColor,
+                  },
+                ]}>
+                <View style={styles.inputBlock}>
+                  <View style={styles.inputRow}>
+                    <TextInput
+                      style={[
+                        styles.inputField,
+                        {
+                          color: theme.inputValue,
+                        },
+                      ]}
+                      value={input}
+                      onChangeText={handleInputChange}
+                      placeholder={placeholder}
+                      placeholderTextColor={theme.inputPlaceholder}
+                      keyboardType={
+                        direction === 'paceToSpeed' ? 'numbers-and-punctuation' : 'decimal-pad'
+                      }
+                      textAlign="center"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      returnKeyType="done"
+                      keyboardAppearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                      maxLength={12}
+                    />
+                    <Text
+                      style={[
+                        styles.inputSuffix,
+                        {
+                          color: theme.inputSuffix,
+                        },
+                      ]}>
+                      {inputSuffix}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.inputUnderline,
+                      {
+                        backgroundColor: theme.underline,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View style={styles.resultBlock}>
+                  <Text
+                    style={[
+                      styles.resultValue,
+                      {
+                        color: computedResult ? theme.resultValue : theme.resultText,
+                      },
+                    ]}>
+                    {computedResult || '–'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultSuffix,
+                      {
+                        color: theme.resultText,
+                      },
+                    ]}>
+                    {resultSuffix}
+                  </Text>
+                </View>
               </View>
             </View>
 
-            <View style={styles.unitRow}>
-              {(['mph', 'kph'] as const).map((value) => {
-                const isActive = unit === value;
-                return (
-                  <Pressable
-                    key={value}
-                    onPress={() => handleUnitChange(value)}
-                    style={[
-                      styles.unitButton,
-                      {
-                        borderColor: isActive ? theme.unitActiveBorder : theme.unitBorder,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.unitLabel,
-                        {
-                          color: isActive ? theme.unitActiveText : theme.unitText,
-                        },
-                      ]}>
-                      {value.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.bottomControls}>
+              <View
+                style={[
+                  styles.controlPanel,
+                  {
+                    backgroundColor: theme.segmentBackground,
+                    borderColor: theme.segmentBorder,
+                    shadowColor: theme.shadowColor,
+                  },
+                ]}>
+                <View style={styles.panelHeader}>
+                  <Text style={[styles.panelLabel, { color: theme.muted }]}>Conversion</Text>
+                  <Text style={[styles.panelLabel, { color: theme.muted }]}>Units</Text>
+                </View>
+                <View style={styles.panelRows}>
+                  <View style={[styles.segmentWrapper, { shadowColor: theme.shadowColor }]}>
+                    {DIRECTION_TABS.map(({ key, label }) => {
+                      const isActive = direction === key;
+                      return (
+                        <Pressable
+                          key={key}
+                          onPress={() => handleDirectionChange(key)}
+                          style={[styles.segmentButton, isActive && styles.segmentButtonActive]}>
+                          {isActive ? (
+                            <LinearGradient
+                              colors={theme.gradient}
+                              start={{ x: 0, y: 0.5 }}
+                              end={{ x: 1, y: 0.5 }}
+                              style={styles.segmentGradient}
+                            />
+                          ) : null}
+                          <Text
+                            style={[
+                              styles.segmentLabel,
+                              {
+                                color: isActive ? '#0D3A2E' : theme.tabInactiveText,
+                              },
+                            ]}>
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.unitRow}>
+                    {(['mph', 'kph'] as const).map((value) => {
+                      const isActive = unit === value;
+                      return (
+                        <Pressable
+                          key={value}
+                          onPress={() => handleUnitChange(value)}
+                          style={[
+                            styles.unitButton,
+                            {
+                              borderColor: isActive ? theme.unitActiveBorder : theme.unitBorder,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.unitLabel,
+                              {
+                                color: isActive ? theme.unitActiveText : theme.unitText,
+                              },
+                            ]}>
+                            {value.toUpperCase()}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              </View>
             </View>
           </View>
         </View>
@@ -494,8 +518,45 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 28,
     paddingTop: 32,
-    justifyContent: 'space-between',
-    gap: 32,
+    gap: 28,
+  },
+  topContent: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 20,
+    justifyContent: 'flex-start',
+  },
+  headerRow: {
+    width: '100%',
+    gap: 10,
+    alignItems: 'flex-start',
+  },
+  badge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  badgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  helperText: {
+    fontSize: 14,
+    fontWeight: '500',
+    letterSpacing: 0.2,
+  },
+  card: {
+    width: '100%',
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    gap: 20,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 1,
+    shadowRadius: 30,
   },
   segmentWrapper: {
     flexDirection: 'row',
@@ -503,10 +564,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 6,
     gap: 6,
-    marginBottom: 16,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 1,
-    shadowRadius: 24,
+    shadowRadius: 18,
   },
   segmentButton: {
     flex: 1,
@@ -526,12 +586,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     letterSpacing: 0.2,
-  },
-  mainContent: {
-    alignItems: 'center',
-    gap: 40,
-    flexGrow: 1,
-    justifyContent: 'center',
   },
   inputBlock: {
     width: '100%',
@@ -574,6 +628,31 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     letterSpacing: 2,
+  },
+  bottomControls: {
+    gap: 14,
+    paddingTop: 4,
+  },
+  controlPanel: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 1,
+    shadowRadius: 26,
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  panelLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  panelRows: {
+    gap: 12,
   },
   unitRow: {
     flexDirection: 'row',
