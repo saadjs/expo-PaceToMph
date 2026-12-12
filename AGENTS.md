@@ -33,3 +33,7 @@ PaceToMph is an Expo React Native utility for pace ↔ speed conversions. Expo R
 
 - `app.json` enforces portrait orientation, custom URL scheme `pacetomph://`, and dual-theme splash assets; modify with care and update platform assets together.
 - Expo's new architecture and React Compiler are enabled—avoid dependencies that conflict with them, and test on all platforms after upgrades.
+
+## Check the result
+
+Check both conversion directions after changing the calculation or input controls. A pace of 10 minutes per mile should yield 6 mph and convert back to the original pace. Report the platforms you exercised.
